@@ -9,13 +9,17 @@
 namespace nmpc_ddp
 {
 /** \brief DDP problem.
+    \tparam ConfigurationSpaceDim configuration space dimension (fixed only)
     \tparam StateDim state dimension (fixed only)
     \tparam InputDim input dimension (fixed or dynamic (i.e., Eigen::Dynamic))
  */
-template<int StateDim, int InputDim>
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
 class DDPProblem
 {
 public:
+  /** \brief Type of vector of configuration space dimension. */
+  using ConfigurationSpaceDimVector = Eigen::Matrix<double, ConfigurationSpaceDim, 1>;
+
   /** \brief Type of vector of state dimension. */
   using StateDimVector = Eigen::Matrix<double, StateDim, 1>;
 
@@ -96,7 +100,17 @@ public:
       \param u current input (u[k])
       \returns next state (x[k+1])
    */
-  virtual StateDimVector stateEq(double t, const StateDimVector & x, const InputDimVector & u) const = 0;
+  virtual StateDimVector stateEq(double t,
+                                 const ConfigurationSpaceDimVector & q,
+                                 const StateDimVector & x,
+                                 const InputDimVector & u) const = 0;
+  /** \brief calculate next configration
+      \param q current configuration (q[k])
+      \param x current state (x[k])
+      \returns next configration (q[k+1])
+  */
+  virtual ConfigurationSpaceDimVector nextConfiguration(const ConfigurationSpaceDimVector & q,
+                                                        const StateDimVector & x) const = 0;
 
   /** \brief Calculate running cost.
       \param t time [sec]
@@ -104,14 +118,17 @@ public:
       \param u current input (u[k])
       \returns running cost (L[k])
    */
-  virtual double runningCost(double t, const StateDimVector & x, const InputDimVector & u) const = 0;
+  virtual double runningCost(double t,
+                             const ConfigurationSpaceDimVector & q,
+                             const StateDimVector & x,
+                             const InputDimVector & u) const = 0;
 
   /** \brief Calculate terminal cost.
       \param t time [sec]
       \param x current state (x[k])
       \returns terminal cost (phi[k])
    */
-  virtual double terminalCost(double t, const StateDimVector & x) const = 0;
+  virtual double terminalCost(double t, const ConfigurationSpaceDimVector & q, const StateDimVector & x) const = 0;
 
   /** \brief Calculate first-order derivatives of discrete state equation.
       \param t time [sec]
@@ -121,6 +138,7 @@ public:
       \param state_eq_deriv_u first-order derivative of state equation w.r.t. input
   */
   virtual void calcStateEqDeriv(double t,
+                                const ConfigurationSpaceDimVector & q,
                                 const StateDimVector & x,
                                 const InputDimVector & u,
                                 Eigen::Ref<StateStateDimMatrix> state_eq_deriv_x,
@@ -137,6 +155,7 @@ public:
       \param state_eq_deriv_xu second-order derivative of state equation w.r.t. state and input
   */
   virtual void calcStateEqDeriv(double t,
+                                const ConfigurationSpaceDimVector & q,
                                 const StateDimVector & x,
                                 const InputDimVector & u,
                                 Eigen::Ref<StateStateDimMatrix> state_eq_deriv_x,
@@ -153,6 +172,7 @@ public:
       \param running_cost_deriv_u first-order derivative of running cost w.r.t. input
   */
   virtual void calcRunningCostDeriv(double t,
+                                    const ConfigurationSpaceDimVector & q,
                                     const StateDimVector & x,
                                     const InputDimVector & u,
                                     Eigen::Ref<StateDimVector> running_cost_deriv_x,
@@ -169,6 +189,7 @@ public:
       \param running_cost_deriv_xu second-order derivative of running cost w.r.t. state and input
   */
   virtual void calcRunningCostDeriv(double t,
+                                    const ConfigurationSpaceDimVector & q,
                                     const StateDimVector & x,
                                     const InputDimVector & u,
                                     Eigen::Ref<StateDimVector> running_cost_deriv_x,
@@ -183,6 +204,7 @@ public:
       \param terminal_cost_deriv_x first-order derivative of terminal cost w.r.t. state
   */
   virtual void calcTerminalCostDeriv(double t,
+                                     const ConfigurationSpaceDimVector & q,
                                      const StateDimVector & x,
                                      Eigen::Ref<StateDimVector> terminal_cost_deriv_x) const = 0;
 
@@ -193,6 +215,7 @@ public:
       \param terminal_cost_deriv_xx second-order derivative of terminal cost w.r.t. state
   */
   virtual void calcTerminalCostDeriv(double t,
+                                     const ConfigurationSpaceDimVector & q,
                                      const StateDimVector & x,
                                      Eigen::Ref<StateDimVector> terminal_cost_deriv_x,
                                      Eigen::Ref<StateStateDimMatrix> terminal_cost_deriv_xx) const = 0;

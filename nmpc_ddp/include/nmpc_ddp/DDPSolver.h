@@ -20,27 +20,31 @@ namespace nmpc_ddp
       - Y Tassa, N Mansard, E Todorov. Control-limited differential dynamic programming. ICRA, 2014.
       - https://www.mathworks.com/matlabcentral/fileexchange/52069-ilqg-ddp-trajectory-optimization
  */
-template<int StateDim, int InputDim>
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
 class DDPSolver
 {
 public:
   /** \brief Type of vector of state dimension. */
-  using StateDimVector = typename DDPProblem<StateDim, InputDim>::StateDimVector;
+  using StateDimVector = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::StateDimVector;
+
+  /** \brief Type of vector of configuration space dimension. */
+  using ConfigurationSpaceDimVector =
+      typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::ConfigurationSpaceDimVector;
 
   /** \brief Type of vector of input dimension. */
-  using InputDimVector = typename DDPProblem<StateDim, InputDim>::InputDimVector;
+  using InputDimVector = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::InputDimVector;
 
   /** \brief Type of matrix of state x state dimension. */
-  using StateStateDimMatrix = typename DDPProblem<StateDim, InputDim>::StateStateDimMatrix;
+  using StateStateDimMatrix = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::StateStateDimMatrix;
 
   /** \brief Type of matrix of input x input dimension. */
-  using InputInputDimMatrix = typename DDPProblem<StateDim, InputDim>::InputInputDimMatrix;
+  using InputInputDimMatrix = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::InputInputDimMatrix;
 
   /** \brief Type of matrix of state x input dimension. */
-  using StateInputDimMatrix = typename DDPProblem<StateDim, InputDim>::StateInputDimMatrix;
+  using StateInputDimMatrix = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::StateInputDimMatrix;
 
   /** \brief Type of matrix of input x state dimension. */
-  using InputStateDimMatrix = typename DDPProblem<StateDim, InputDim>::InputStateDimMatrix;
+  using InputStateDimMatrix = typename DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>::InputStateDimMatrix;
 
 public:
   /*! \brief Configuration. */
@@ -114,6 +118,9 @@ public:
   {
     //! Sequence of state (x[0], ..., x[N-1], x[N])
     std::vector<StateDimVector> x_list;
+
+    //! Sequence of configuration space (q[0], ..., q[N-1], q[N])
+    std::vector<ConfigurationSpaceDimVector> q_list;
 
     //! Sequence of input (u[0], ..., u[N-1])
     std::vector<InputDimVector> u_list;
@@ -252,7 +259,7 @@ public:
   /** \brief Constructor.
       \param problem DDP problem
   */
-  DDPSolver(const std::shared_ptr<DDPProblem<StateDim, InputDim>> & problem);
+  DDPSolver(const std::shared_ptr<DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>> & problem);
 
   /** \brief Accessor to configuration. */
   inline Configuration & config()
@@ -272,7 +279,10 @@ public:
       \param initial_u_list initial sequence of input
       \return whether the process is finished successfully
   */
-  bool solve(double current_t, const StateDimVector & current_x, const std::vector<InputDimVector> & initial_u_list);
+  bool solve(double current_t,
+             const ConfigurationSpaceDimVector & current_q,
+             const StateDimVector & current_x,
+             const std::vector<InputDimVector> & initial_u_list);
 
   /** \brief Set function to return input limits.
       \param input_limits_func function to return input limits (in the order of lower, upper)
@@ -329,7 +339,7 @@ protected:
   Configuration config_;
 
   //! DDP problem
-  std::shared_ptr<DDPProblem<StateDim, InputDim>> problem_;
+  std::shared_ptr<DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>> problem_;
 
   //! Sequence of trace data
   std::vector<TraceData> trace_data_list_;

@@ -17,16 +17,18 @@ double calcDuration(const std::chrono::time_point<Clock> & start_time, const std
 
 namespace nmpc_ddp
 {
-template<int StateDim, int InputDim>
-DDPSolver<StateDim, InputDim>::DDPSolver(const std::shared_ptr<DDPProblem<StateDim, InputDim>> & problem)
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::DDPSolver(
+    const std::shared_ptr<DDPProblem<ConfigurationSpaceDim, StateDim, InputDim>> & problem)
 : problem_(problem)
 {
 }
 
-template<int StateDim, int InputDim>
-bool DDPSolver<StateDim, InputDim>::solve(double current_t,
-                                          const StateDimVector & current_x,
-                                          const std::vector<InputDimVector> & initial_u_list)
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+bool DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::solve(double current_t,
+                                                                 const ConfigurationSpaceDimVector & current_q,
+                                                                 const StateDimVector & current_x,
+                                                                 const std::vector<InputDimVector> & initial_u_list)
 {
   computation_duration_ = ComputationDuration();
 
@@ -59,6 +61,7 @@ bool DDPSolver<StateDim, InputDim>::solve(double current_t,
 
   // Resize list
   candidate_control_data_.x_list.resize(config_.horizon_steps + 1);
+  candidate_control_data_.q_list.resize(config_.horizon_steps + 1);
   candidate_control_data_.u_list.resize(config_.horizon_steps);
   candidate_control_data_.cost_list.resize(config_.horizon_steps + 1);
   int outer_dim = config_.use_state_eq_second_derivative ? problem_->stateDim() : 0;
@@ -82,17 +85,23 @@ bool DDPSolver<StateDim, InputDim>::solve(double current_t,
   // Initialize state and cost sequence
   control_data_.u_list = initial_u_list;
   control_data_.x_list.resize(config_.horizon_steps + 1);
+  control_data_.q_list.resize(config_.horivon_steps + 1);
   control_data_.cost_list.resize(config_.horizon_steps + 1);
   control_data_.x_list[0] = current_x;
+  control_data_.q_list[0] = current_q;
   for(int i = 0; i < config_.horizon_steps; i++)
   {
     double t = current_t_ + i * problem_->dt();
-    control_data_.x_list[i + 1] = problem_->stateEq(t, control_data_.x_list[i], control_data_.u_list[i]);
-    control_data_.cost_list[i] = problem_->runningCost(t, control_data_.x_list[i], control_data_.u_list[i]);
+    control_data_.x_list[i + 1] =
+        problem_->stateEq(t, control_data_.q_list[i], control_data_.x_list[i], control_data_.u_list[i]);
+    control_data_.cost_list[i] =
+        problem_->runningCost(t, control_data_.q_list[i], control_data_.x_list[i], control_data_.u_list[i]);
+
+    control_data_.q_list[i + 1] = problem_->nextConfiguration(control_data_.q_list[i], control_data_.x_list[i]);
   }
   double terminal_t = current_t_ + config_.horizon_steps * problem_->dt();
-  control_data_.cost_list[config_.horizon_steps] =
-      problem_->terminalCost(terminal_t, control_data_.x_list[config_.horizon_steps]);
+  control_data_.cost_list[config_.horizon_steps] = problem_->terminalCost(
+      terminal_t, control_data_.q_list[config_.horivon_steps], control_data_.x_list[config_.horizon_steps]);
 
   // Initialize trace data
   trace_data_list_.clear();
@@ -140,8 +149,8 @@ bool DDPSolver<StateDim, InputDim>::solve(double current_t,
   return retval == 1;
 }
 
-template<int StateDim, int InputDim>
-int DDPSolver<StateDim, InputDim>::procOnce(int iter)
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+int DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::procOnce(int iter)
 {
   if(config_.print_level >= 3)
   {
@@ -162,22 +171,24 @@ int DDPSolver<StateDim, InputDim>::procOnce(int iter)
       auto & derivative = derivative_list_[i];
 
       double t = current_t_ + i * problem_->dt();
+      const ConfigurationSpaceDimVector & q = control_data_.q_list[i];
       const StateDimVector & x = control_data_.x_list[i];
       const InputDimVector & u = control_data_.u_list[i];
       if(config_.use_state_eq_second_derivative)
       {
-        problem_->calcStateEqDeriv(t, x, u, derivative.Fx, derivative.Fu, derivative.Fxx, derivative.Fuu,
+        problem_->calcStateEqDeriv(t, q, x, u, derivative.Fx, derivative.Fu, derivative.Fxx, derivative.Fuu,
                                    derivative.Fxu);
       }
       else
       {
-        problem_->calcStateEqDeriv(t, x, u, derivative.Fx, derivative.Fu);
+        problem_->calcStateEqDeriv(t, q, x, u, derivative.Fx, derivative.Fu);
       }
-      problem_->calcRunningCostDeriv(t, x, u, derivative.Lx, derivative.Lu, derivative.Lxx, derivative.Luu,
+      problem_->calcRunningCostDeriv(t, q, x, u, derivative.Lx, derivative.Lu, derivative.Lxx, derivative.Luu,
                                      derivative.Lxu);
     }
     double terminal_t = current_t_ + config_.horizon_steps * problem_->dt();
-    problem_->calcTerminalCostDeriv(terminal_t, control_data_.x_list[config_.horizon_steps], last_Vx_, last_Vxx_);
+    problem_->calcTerminalCostDeriv(terminal_t, control_data_.q_list[config_.horizon_steps],
+                                    control_data_.x_list[config_.horizon_steps], last_Vx_, last_Vxx_);
 
     double duration_derivative = calcDuration(start_time, std::chrono::system_clock::now());
     trace_data.duration_derivative = duration_derivative;
@@ -339,8 +350,8 @@ int DDPSolver<StateDim, InputDim>::procOnce(int iter)
   return retval;
 }
 
-template<int StateDim, int InputDim>
-bool DDPSolver<StateDim, InputDim>::backwardPass()
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+bool DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::backwardPass()
 {
   // To avoid repetitive memory allocation, the vector and matrix variables are created outside of loop
   StateDimVector Vx = last_Vx_;
@@ -533,11 +544,12 @@ bool DDPSolver<StateDim, InputDim>::backwardPass()
   return true;
 }
 
-template<int StateDim, int InputDim>
-void DDPSolver<StateDim, InputDim>::forwardPass(double alpha)
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+void DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::forwardPass(double alpha)
 {
   // Set initial state
   candidate_control_data_.x_list[0] = control_data_.x_list[0];
+  candidate_control_data_.q_list[0] = control_data_.q_list[0];
 
   for(int i = 0; i < config_.horizon_steps; i++)
   {
@@ -549,18 +561,22 @@ void DDPSolver<StateDim, InputDim>::forwardPass(double alpha)
 
     // Calculate next state and cost
     double t = current_t_ + i * problem_->dt();
-    candidate_control_data_.x_list[i + 1] =
-        problem_->stateEq(t, candidate_control_data_.x_list[i], candidate_control_data_.u_list[i]);
-    candidate_control_data_.cost_list[i] =
-        problem_->runningCost(t, candidate_control_data_.x_list[i], candidate_control_data_.u_list[i]);
+    candidate_control_data_.x_list[i + 1] = problem_->stateEq(
+        t, candidate_control_data_.q_list[i], candidate_control_data_.x_list[i], candidate_control_data_.u_list[i]);
+    candidate_control_data_.cost_list[i] = problem_->runningCost(
+        t, candidate_control_data_.q_list[i], candidate_control_data_.x_list[i], candidate_control_data_.u_list[i]);
+
+    candidate_control_data_.q_list[i + 1] =
+        problem_->nextConfiguration(candidate_control_data_.q_list[i], candidate_control_data_.x_list[i]);
   }
   double terminal_t = current_t_ + config_.horizon_steps * problem_->dt();
   candidate_control_data_.cost_list[config_.horizon_steps] =
-      problem_->terminalCost(terminal_t, candidate_control_data_.x_list[config_.horizon_steps]);
+      problem_->terminalCost(terminal_t, candidate_control_data_.q_list[config_.horizon_steps],
+                             candidate_control_data_.x_list[config_.horizon_steps]);
 }
 
-template<int StateDim, int InputDim>
-void DDPSolver<StateDim, InputDim>::dumpTraceDataList(const std::string & file_path) const
+template<int ConfigurationSpaceDim, int StateDim, int InputDim>
+void DDPSolver<ConfigurationSpaceDim, StateDim, InputDim>::dumpTraceDataList(const std::string & file_path) const
 {
   std::ofstream ofs(file_path);
   // clang-format off
